@@ -1,43 +1,62 @@
 package com.example.phonebatteryoptimization;
 
+import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.SeekBar;
+import android.widget.TextView;
 import android.widget.Toast;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import com.google.android.material.switchmaterial.SwitchMaterial;
-import com.example.phonebatteryoptimization.databinding.ActivityMainBinding;
 
 public class MainActivity extends AppCompatActivity {
-    private ActivityMainBinding binding;
+    private SwitchMaterial bluetoothSwitch, wifiSwitch, hotspotSwitch;
+    private TextView delayValueTextView;
+    private SeekBar delaySeekBar;
     private BluetoothAdapter bluetoothAdapter;
     private WifiManager wifiManager;
     private Handler handler;
     private Runnable wifiCheckRunnable, hotspotCheckRunnable;
     private int delayMinutes = 5;
 
+    // Permission request codes
+    private static final int BLUETOOTH_PERMISSION_REQUEST_CODE = 1001;
+    private static final int BLUETOOTH_ADMIN_PERMISSION_REQUEST_CODE = 1002;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        binding = ActivityMainBinding.inflate(getLayoutInflater());
-        setContentView(binding.getRoot());
+        setContentView(R.layout.activity_main);
 
+        initializeViews();
         initializeBluetooth();
         initializeWifi();
         setupDelaySeekBar();
         setupListeners();
     }
 
+    private void initializeViews() {
+        bluetoothSwitch = findViewById(R.id.bluetoothSwitch);
+        wifiSwitch = findViewById(R.id.wifiSwitch);
+        hotspotSwitch = findViewById(R.id.hotspotSwitch);
+        delaySeekBar = findViewById(R.id.delaySeekBar);
+        delayValueTextView = findViewById(R.id.delayValueTextView);
+    }
+
     private void setupListeners() {
-        binding.bluetoothSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+        bluetoothSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (isChecked) {
                 registerBluetoothReceiver();
             } else {
@@ -45,7 +64,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        binding.wifiSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+        wifiSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (isChecked) {
                 startWifiCheck();
             } else {
@@ -53,7 +72,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        binding.hotspotSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+        hotspotSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (isChecked) {
                 startHotspotCheck();
             } else {
@@ -61,11 +80,11 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        binding.delaySeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        delaySeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 delayMinutes = progress;
-                binding.delayValueTextView.setText(progress + " minutes");
+                delayValueTextView.setText(progress + " minutes");
             }
 
             @Override
@@ -82,7 +101,46 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(this, "Bluetooth is not supported on this device", Toast.LENGTH_LONG).show();
             return;
         }
-        registerBluetoothReceiver();
+        
+        // Check and request Bluetooth permissions
+        checkBluetoothPermissions();
+    }
+
+    private void checkBluetoothPermissions() {
+        // Check for BLUETOOTH permission
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH) 
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, 
+                new String[]{Manifest.permission.BLUETOOTH}, 
+                BLUETOOTH_PERMISSION_REQUEST_CODE);
+        }
+
+        // Check for BLUETOOTH_ADMIN permission
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_ADMIN) 
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, 
+                new String[]{Manifest.permission.BLUETOOTH_ADMIN}, 
+                BLUETOOTH_ADMIN_PERMISSION_REQUEST_CODE);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, 
+                                           @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        
+        switch (requestCode) {
+            case BLUETOOTH_PERMISSION_REQUEST_CODE:
+            case BLUETOOTH_ADMIN_PERMISSION_REQUEST_CODE:
+                if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                    Toast.makeText(this, "Bluetooth permission granted", Toast.LENGTH_SHORT).show();
+                    registerBluetoothReceiver();
+                } else {
+                    Toast.makeText(this, "Bluetooth permission denied", Toast.LENGTH_SHORT).show();
+                    bluetoothSwitch.setChecked(false);
+                }
+                break;
+        }
     }
 
     private void initializeWifi() {
@@ -95,8 +153,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setupDelaySeekBar() {
-        binding.delaySeekBar.setProgress(delayMinutes);
-        binding.delayValueTextView.setText(delayMinutes + " minutes");
+        delaySeekBar.setProgress(delayMinutes);
+        delayValueTextView.setText(delayMinutes + " minutes");
     }
 
     private void registerBluetoothReceiver() {
@@ -118,8 +176,14 @@ public class MainActivity extends AppCompatActivity {
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
             if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)) {
-                Toast.makeText(context, "Headset disconnected. Turning off Bluetooth...", Toast.LENGTH_SHORT).show();
-                bluetoothAdapter.disable();
+                // Check permissions before disabling Bluetooth
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_ADMIN) 
+                        == PackageManager.PERMISSION_GRANTED) {
+                    Toast.makeText(context, "Headset disconnected. Turning off Bluetooth...", Toast.LENGTH_SHORT).show();
+                    bluetoothAdapter.disable();
+                } else {
+                    Toast.makeText(context, "Cannot disable Bluetooth: Permission denied", Toast.LENGTH_SHORT).show();
+                }
             }
         }
     };
@@ -167,6 +231,5 @@ public class MainActivity extends AppCompatActivity {
         unregisterBluetoothReceiver();
         stopWifiCheck();
         stopHotspotCheck();
-        binding = null;
     }
 }
