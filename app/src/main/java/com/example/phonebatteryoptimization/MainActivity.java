@@ -32,6 +32,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.RequiresPermission;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -39,17 +40,22 @@ import androidx.core.content.ContextCompat;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
+
 import java.util.Set;
+
+import android.content.ContentResolver;
+
+
+import java.lang.reflect.Method;
 
 public class MainActivity extends AppCompatActivity {
     private static final String TAG = "BatteryOptimization";
 
+    private BluetoothAdapter bluetoothAdapter;
+    private BluetoothManager bluetoothManager;
     private SwitchMaterial bluetoothSwitch, wifiSwitch, hotspotSwitch;
     private TextView delayValueTextView;
     private SeekBar delaySeekBar;
-    private BluetoothAdapter bluetoothAdapter;
     private WifiManager wifiManager;
     private Handler handler;
     private Runnable wifiCheckRunnable, hotspotCheckRunnable;
@@ -63,6 +69,7 @@ public class MainActivity extends AppCompatActivity {
 
     // Permission request codes
     private static final int BLUETOOTH_PERMISSIONS_REQUEST_CODE = 1001;
+    private static final int REQUEST_BLUETOOTH_PERMISSION = 1001;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -101,6 +108,133 @@ public class MainActivity extends AppCompatActivity {
         } catch (IOException e) {
             Log.e(TAG, "Error initializing alert sound: " + e.getMessage());
             e.printStackTrace();
+        }
+    }
+
+    private void initializeBluetooth() {
+        bluetoothManager = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
+        bluetoothAdapter = bluetoothManager.getAdapter();
+        if (bluetoothAdapter == null) {
+            Toast.makeText(this, "Bluetooth is not supported on this device", Toast.LENGTH_LONG).show();
+            bluetoothSwitch.setEnabled(false);
+        }
+    }
+
+    private void disableBluetooth() {
+        // Check if Bluetooth is supported
+        if (bluetoothAdapter == null) {
+            Toast.makeText(this, "Bluetooth is not supported on this device", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        try {
+            // Vivo-specific method attempt
+            if (Build.MANUFACTURER.equalsIgnoreCase("vivo")) {
+                try {
+                    // Try using reflection to access system settings
+                    Method setBluetoothMethod = Settings.Global.class.getMethod(
+                        "putInt", 
+                        ContentResolver.class, 
+                        String.class, 
+                        int.class
+                    );
+                    
+                    setBluetoothMethod.invoke(
+                        null, 
+                        getContentResolver(), 
+                        "bluetooth_on", 
+                        0
+                    );
+                    
+                    // Attempt to disable via system service
+                    if (bluetoothManager != null && bluetoothManager.getAdapter() != null) {
+                        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                            // TODO: Consider calling
+                            //    ActivityCompat#requestPermissions
+                            // here to request the missing permissions, and then overriding
+                            //   public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                            //                                          int[] grantResults)
+                            // to handle the case where the user grants the permission. See the documentation
+                            // for ActivityCompat#requestPermissions for more details.
+                            return;
+                        }
+                        bluetoothManager.getAdapter().disable();
+                    }
+                    
+                    Toast.makeText(this, "Bluetooth disabled on Vivo device", Toast.LENGTH_SHORT).show();
+                    return;
+                } catch (Exception vivoSpecificException) {
+                    Log.e("BluetoothDisable", "Vivo-specific method failed", vivoSpecificException);
+                }
+            }
+
+            // Standard Android method
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // For Android 12 and above
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) 
+                        != PackageManager.PERMISSION_GRANTED) {
+                    // Request permission if not granted
+                    ActivityCompat.requestPermissions(this, 
+                        new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 
+                        REQUEST_BLUETOOTH_PERMISSION);
+                    return;
+                }
+            } else {
+                // For older Android versions
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_ADMIN) 
+                        != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(this, 
+                        new String[]{Manifest.permission.BLUETOOTH_ADMIN}, 
+                        REQUEST_BLUETOOTH_PERMISSION);
+                    return;
+                }
+            }
+
+            // Disable Bluetooth using standard method
+            if (bluetoothAdapter.isEnabled()) {
+                bluetoothAdapter.disable();
+                Toast.makeText(this, "Bluetooth is being turned off", Toast.LENGTH_SHORT).show();
+                
+                // Uncheck the Bluetooth switch to reflect the state
+                if (bluetoothSwitch != null) {
+                    bluetoothSwitch.setChecked(false);
+                }
+            } else {
+                Toast.makeText(this, "Bluetooth is already off", Toast.LENGTH_SHORT).show();
+            }
+
+        } catch (Exception e) {
+            // Fallback error handling
+            Toast.makeText(this, "Failed to disable Bluetooth: " + e.getMessage(), 
+                Toast.LENGTH_SHORT).show();
+            Log.e("BluetoothDisable", "Error disabling Bluetooth", e);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, 
+                                           @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        
+        // Handle Bluetooth permission
+        if (requestCode == REQUEST_BLUETOOTH_PERMISSION) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                // Permission granted, try to disable Bluetooth again
+                disableBluetooth();
+            } else {
+                Toast.makeText(this, "Bluetooth permission denied", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+
+        // Handle other permissions (if any)
+        if (requestCode == BLUETOOTH_PERMISSIONS_REQUEST_CODE) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                Log.d(TAG, "Bluetooth permissions granted");
+            } else {
+                Log.e(TAG, "Bluetooth permissions denied");
+                Toast.makeText(this, "Bluetooth permissions required", Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -186,6 +320,7 @@ public class MainActivity extends AppCompatActivity {
 
         bluetoothTimerHandler = new Handler(Looper.getMainLooper());
         bluetoothTimerRunnable = new Runnable() {
+            @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
             @Override
             public void run() {
                 // Check if Bluetooth is currently enabled
@@ -216,35 +351,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void disableBluetooth() {
-        Log.d(TAG, "Disabling Bluetooth");
-        BluetoothAdapter bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
-        if (bluetoothAdapter != null && bluetoothAdapter.isEnabled()) {
-            if (checkBluetoothPermissions()) {
-                try {
-                    bluetoothAdapter.disable();
-                    Log.d(TAG, "Bluetooth disabled successfully");
-                    bluetoothSwitch.setChecked(false);
-                } catch (SecurityException e) {
-                    Log.e(TAG, "Security exception while disabling Bluetooth: " + e.getMessage());
-                    // Fallback to system settings
-                    try {
-                        Intent intent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
-                        startActivity(intent);
-                        Toast.makeText(this, "Please manually disable Bluetooth", Toast.LENGTH_LONG).show();
-                    } catch (Exception settingsException) {
-                        Log.e(TAG, "Error opening Bluetooth settings: " + settingsException.getMessage());
-                    }
-                }
-            } else {
-                Log.e(TAG, "Bluetooth permissions not granted");
-                Toast.makeText(this, "Bluetooth permissions required", Toast.LENGTH_SHORT).show();
-            }
-        } else {
-            Log.d(TAG, "Bluetooth already disabled");
-        }
-    }
-
     private boolean checkBluetoothPermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
@@ -257,19 +363,6 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         return true;
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == BLUETOOTH_PERMISSIONS_REQUEST_CODE) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                Log.d(TAG, "Bluetooth permissions granted");
-            } else {
-                Log.e(TAG, "Bluetooth permissions denied");
-                Toast.makeText(this, "Bluetooth permissions required", Toast.LENGTH_SHORT).show();
-            }
-        }
     }
 
     private void setupListeners() {
@@ -322,18 +415,6 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {}
         });
-    }
-
-    private void initializeBluetooth() {
-        BluetoothManager bluetoothManager = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
-        bluetoothAdapter = bluetoothManager.getAdapter();
-        if (bluetoothAdapter == null) {
-            Toast.makeText(this, "Bluetooth is not supported on this device", Toast.LENGTH_LONG).show();
-            return;
-        }
-        
-        // Check and request Bluetooth permissions
-        checkBluetoothPermissions();
     }
 
     private void initializeWifi() {
