@@ -1,6 +1,7 @@
 package com.example.phonebatteryoptimization;
 
 import android.Manifest;
+import android.app.ActivityManager;
 import android.app.Dialog;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -53,6 +54,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int NOTIFICATION_PERMISSION_REQUEST_CODE = 2001;
     private static final int BLUETOOTH_PERMISSIONS_REQUEST_CODE = 1001;
     private static final int REQUEST_BLUETOOTH_PERMISSION = 1001;
+    private static final int REQUEST_ENABLE_BT = 1002;
 
     private BluetoothAdapter bluetoothAdapter;
     private BluetoothManager bluetoothManager;
@@ -114,7 +116,7 @@ public class MainActivity extends AppCompatActivity {
     private void startBatteryOptimizationService() {
         Intent serviceIntent = new Intent(this, BatteryOptimizationService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent);
+            ContextCompat.startForegroundService(this, serviceIntent);
         } else {
             startService(serviceIntent);
         }
@@ -146,9 +148,41 @@ public class MainActivity extends AppCompatActivity {
     private void initializeBluetooth() {
         bluetoothManager = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
         bluetoothAdapter = bluetoothManager.getAdapter();
+        
         if (bluetoothAdapter == null) {
             Toast.makeText(this, "Bluetooth is not supported on this device", Toast.LENGTH_LONG).show();
             bluetoothSwitch.setEnabled(false);
+            return;
+        }
+
+        bluetoothSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isChecked) {
+                // Enable Bluetooth
+                if (!bluetoothAdapter.isEnabled()) {
+                    Intent enableBtIntent = new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE);
+                    startActivityForResult(enableBtIntent, REQUEST_ENABLE_BT);
+                }
+            } else {
+                // Disable Bluetooth
+                disableBluetooth();
+            }
+        });
+
+        // Update switch state based on current Bluetooth status
+        bluetoothSwitch.setChecked(bluetoothAdapter.isEnabled());
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_ENABLE_BT) {
+            if (resultCode == RESULT_OK) {
+                // Bluetooth was enabled successfully
+                bluetoothSwitch.setChecked(true);
+            } else {
+                // User denied Bluetooth enable
+                Toast.makeText(this, "Bluetooth enable was denied", Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -157,7 +191,6 @@ public class MainActivity extends AppCompatActivity {
             // Attempt Vivo-specific method
             Intent intent = new Intent("android.bluetooth.adapter.action.REQUEST_DISABLE");
             startActivity(intent);
-            // stestAlertSystem();
         } catch (Exception e) {
             // Fallback to system settings
             try {
@@ -168,116 +201,6 @@ public class MainActivity extends AppCompatActivity {
                 Toast.makeText(this, "Unable to open Bluetooth settings", Toast.LENGTH_SHORT).show();
             }
         }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        
-        // Handle Bluetooth permission
-        if (requestCode == REQUEST_BLUETOOTH_PERMISSION) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                // Permission granted, try to disable Bluetooth again
-                disableBluetooth();
-            } else {
-                Toast.makeText(this, "Bluetooth permission denied", Toast.LENGTH_SHORT).show();
-            }
-            return;
-        }
-
-        // Handle other permissions (if any)
-        if (requestCode == BLUETOOTH_PERMISSIONS_REQUEST_CODE) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                Log.d(TAG, "Bluetooth permissions granted");
-            } else {
-                Log.e(TAG, "Bluetooth permissions denied");
-                Toast.makeText(this, "Bluetooth permissions required", Toast.LENGTH_SHORT).show();
-            }
-        }
-
-        // Handle notification permission
-        if (requestCode == NOTIFICATION_PERMISSION_REQUEST_CODE) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                Log.d(TAG, "Notification permission granted");
-            } else {
-                Log.e(TAG, "Notification permission denied");
-                Toast.makeText(this, "Notification permission required for delay warnings", Toast.LENGTH_SHORT).show();
-            }
-        }
-    }
-
-    private void showBluetoothDisableDialog() {
-        Log.d(TAG, "Showing Bluetooth disable dialog");
-        
-        // Acquire wake lock to keep screen on
-        if (wakeLock != null && wakeLock.isHeld()) {
-            wakeLock.release();
-        }
-        wakeLock = powerManager.newWakeLock(
-            PowerManager.SCREEN_BRIGHT_WAKE_LOCK | 
-            PowerManager.ACQUIRE_CAUSES_WAKEUP | 
-            PowerManager.ON_AFTER_RELEASE, 
-            "PhoneBatteryOptimization:BluetoothDisableDialog"
-        );
-        wakeLock.acquire(10*60*1000L); // Wake lock for 10 minutes
-        Log.d(TAG, "Wake lock acquired");
-
-        // Play alert sound
-        if (alertMediaPlayer != null) {
-            try {
-                alertMediaPlayer.start();
-                Log.d(TAG, "Alert sound started");
-            } catch (Exception e) {
-                Log.e(TAG, "Error playing alert sound: " + e.getMessage());
-                e.printStackTrace();
-            }
-        }
-
-        // Create and show dialog
-        Dialog dialog = new Dialog(this);
-        dialog.setContentView(R.layout.bluetooth_disable_dialog);
-        
-        // Make dialog appear on top and wake up screen
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON |
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON |
-                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-            );
-            window.setGravity(Gravity.CENTER);
-            Log.d(TAG, "Dialog window configured");
-        }
-
-        // Add buttons to dialog
-        Button disableButton = dialog.findViewById(R.id.disable_bluetooth_button);
-        Button cancelButton = dialog.findViewById(R.id.cancel_bluetooth_disable_button);
-
-        if (disableButton != null && cancelButton != null) {
-            disableButton.setOnClickListener(v -> {
-                Log.d(TAG, "Disable Bluetooth button clicked");
-                disableBluetooth();
-                dialog.dismiss();
-                if (wakeLock != null && wakeLock.isHeld()) {
-                    wakeLock.release();
-                }
-            });
-
-            cancelButton.setOnClickListener(v -> {
-                Log.d(TAG, "Cancel button clicked");
-                dialog.dismiss();
-                if (wakeLock != null && wakeLock.isHeld()) {
-                    wakeLock.release();
-                }
-            });
-        } else {
-            Log.e(TAG, "Dialog buttons not found");
-        }
-
-        dialog.show();
-        Log.d(TAG, "Dialog shown");
     }
 
     private void startBluetoothTimer() {
@@ -291,27 +214,24 @@ public class MainActivity extends AppCompatActivity {
             @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
             @Override
             public void run() {
-                // Show delay notification
-                showDelayNotification("Bluetooth");
-                disableBluetooth();
-                playNotificationSound();
-
-
-
                 // Check if Bluetooth is currently enabled
-                BluetoothAdapter bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
-                if (bluetoothAdapter != null && bluetoothAdapter.isEnabled()) {
-                    Log.d(TAG, "Bluetooth timer check: Bluetooth is enabled");
-                    
-                    // Get connected devices
-                    Set<BluetoothDevice> connectedDevices = bluetoothAdapter.getBondedDevices();
+                if (bluetoothAdapter != null) {
+                    if (bluetoothAdapter.isEnabled()) {
+                        Log.d(TAG, "Bluetooth timer check: Bluetooth is enabled");
+                        
+                        // Get connected devices
+                        Set<BluetoothDevice> connectedDevices = bluetoothAdapter.getBondedDevices();
 
-                    // If no connected devices, show disable dialog
-                    if (connectedDevices == null || connectedDevices.isEmpty()) {
-                        Log.d(TAG, "No active Bluetooth connections, showing disable dialog");
-                        runOnUiThread(() -> {
-                            showBluetoothDisableDialog();
-                        });
+                        // If no connected devices, show disable dialog
+                        if (connectedDevices == null || connectedDevices.isEmpty()) {
+                            Log.d(TAG, "No active Bluetooth connections, showing disable dialog");
+                            runOnUiThread(() -> {
+                                showBluetoothDisableDialog();
+                            });
+                        }
+                    } else {
+                        Log.d(TAG, "Bluetooth timer check: Bluetooth is disabled");
+                        // Bluetooth is already disabled, no action needed
                     }
                 }
             }
@@ -348,19 +268,7 @@ public class MainActivity extends AppCompatActivity {
         manualBluetoothDisableButton.setOnClickListener(v -> disableBluetooth());
 
 
-        bluetoothSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (isChecked) {
-                if (checkBluetoothPermissions()) {
-                    registerBluetoothReceiver();
-                    startBluetoothTimer(); // Start the timer when switch is enabled
-                } else {
-                    bluetoothSwitch.setChecked(false);
-                }
-            } else {
-                unregisterBluetoothReceiver();
-                stopBluetoothTimer(); // Stop the timer when switch is disabled
-            }
-        });
+        // Removed the bluetoothSwitch listener as it is now handled in initializeBluetooth
 
 
         wifiSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -719,6 +627,31 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    public void onBackPressed() {
+        // Don't finish the activity when back is pressed
+        // Instead, just move it to background
+        moveTaskToBack(true);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // Restart the service when app goes to background
+        if (!isServiceRunning()) {
+            startBatteryOptimizationService();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Restart the service when app comes to foreground
+        if (!isServiceRunning()) {
+            startBatteryOptimizationService();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         unregisterBluetoothReceiver();
@@ -740,8 +673,6 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        // Stop the service
-        stopService(new Intent(this, BatteryOptimizationService.class));
-        isServiceRunning = false;
+        // Don't stop the service here - we want it to keep running
     }
 }
