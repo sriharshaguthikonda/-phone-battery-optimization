@@ -47,22 +47,33 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Disable Delay"
+        android:text="Delay before Disabling:"
         android:layout_marginTop="16dp"/>
 
     <SeekBar
         android:id="@+id/delaySeekBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:max="30"/>
+        android:max="600"
+        android:progress="5"
+        android:layout_marginTop="8dp"/>
 
     <TextView
         android:id="@+id/delayValueTextView"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="5 minutes"/>
+        android:layout_marginTop="8dp"
+        android:text="5 seconds"/>
 
-    <!-- New Section: Additional Settings -->
+    <!-- New Test Alert Button -->
+    <Button
+        android:id="@+id/testAlertButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Test Alert System"
+        android:layout_marginTop="16dp"/>
+
+    <!-- Additional Settings Section -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
