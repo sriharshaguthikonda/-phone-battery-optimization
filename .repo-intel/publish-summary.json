@@ -1,0 +1,39 @@
+﻿{
+    "schemaVersion":  "repo-map-artifact-branch/v1",
+    "repo":  "sriharshaguthikonda/-phone-battery-optimization",
+    "generatedAt":  "2026-06-01T06:10:17.0971256Z",
+    "source":  "Repo_maps GitHub footprint publish runner",
+    "publishBranch":  "repo-intel-artifacts",
+    "mapCount":  4,
+    "totalBytes":  427342,
+    "maps":  [
+                 {
+                     "name":  "main",
+                     "ref":  "refs/remotes/origin/main",
+                     "commit":  "7d82416253d9dbfe25bf46328c0fd1c9397b96a3",
+                     "path":  ".repo-intel/branches/remote-origin/main__7d82416253d9/repo-map-full.json",
+                     "bytes":  91254
+                 },
+                 {
+                     "name":  "rob-time",
+                     "ref":  "refs/remotes/origin/rob-time",
+                     "commit":  "59ade559f1cd03bfbb181194195f7f1dfaea2931",
+                     "path":  ".repo-intel/branches/remote-origin/rob-time__59ade559f1cd/repo-map-full.json",
+                     "bytes":  100120
+                 },
+                 {
+                     "name":  "robust",
+                     "ref":  "refs/remotes/origin/robust",
+                     "commit":  "feb08e8c2bd2c58989d14c59ef352b4b883a8f2c",
+                     "path":  ".repo-intel/branches/remote-origin/robust__feb08e8c2bd2/repo-map-full.json",
+                     "bytes":  97839
+                 },
+                 {
+                     "name":  "screen-sleep-support",
+                     "ref":  "refs/remotes/origin/screen-sleep-support",
+                     "commit":  "2357695b5867b8bfb940041ad118364bd7c1c3df",
+                     "path":  ".repo-intel/branches/remote-origin/screen-sleep-support__2357695b5867/repo-map-full.json",
+                     "bytes":  124718
+                 }
+             ]
+}
